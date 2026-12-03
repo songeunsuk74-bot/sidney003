@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우리 플립북</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{
+    background:linear-gradient(135deg, #f7f8fa 0%, #eceef2 55%, #f1f2f5 100%);
+    font-family:'Pretendard','Noto Sans KR',sans-serif;color:#333844;
+    display:flex;flex-direction:column;align-items:center;
+    min-height:100%;padding:26px 16px 34px;position:relative;
+  }
+  .back-link{
+    position:absolute;top:22px;left:24px;
+    color:#8b93a3;font-size:12.5px;text-decoration:none;font-weight:600;
+    display:flex;align-items:center;gap:5px;
+  }
+  .back-link:hover{color:#2c313c;}
+
+  .hdr-sub{
+    font-size:11.5px;color:#9aa2b1;letter-spacing:.18em;font-weight:700;
+    text-align:center;margin-bottom:8px;text-transform:uppercase;
+  }
+  .hdr-title{font-size:19px;font-weight:800;color:#2c313c;text-align:center;margin-bottom:40px;}
+
+  .stage-wrap{display:flex;flex-direction:column;align-items:center;flex:1;justify-content:center;width:100%;}
+
+  .zoom-viewport{
+    position:relative;
+    height:min(560px,66vh);
+    aspect-ratio:var(--ar,0.707);
+    overflow:hidden;
+    touch-action:none;
+    transition:aspect-ratio .35s ease;
+  }
+  .stage{
+    position:relative;width:100%;height:100%;
+    perspective:2400px;
+    filter:drop-shadow(0 16px 38px rgba(30,34,48,.16)) drop-shadow(0 2px 8px rgba(30,34,48,.08));
+    transform-origin:center center;
+    transition:transform .15s ease-out;
+    cursor:grab;
+  }
+  .stage.dragging{cursor:grabbing;transition:none;}
+
+  .page-layer{
+    position:absolute;inset:0;overflow:hidden;z-index:1;
+    background-size:cover;background-position:center;background-color:#ffffff;
+  }
+  .page-layer.half{inset:auto;top:0;bottom:0;width:50%;}
+  .page-layer.half.left{left:0;}
+  .page-layer.half.right{right:0;}
+
+  .flip-leaf{
+    display:none;
+    position:absolute;top:0;bottom:0;z-index:5;
+    transform-style:preserve-3d;
+  }
+  .leaf-face{
+    position:absolute;inset:0;overflow:hidden;
+    background-size:cover;background-position:center;background-color:#ffffff;
+    backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  }
+  .leaf-face.back{transform:rotateY(180deg);}
+  .flip-shade{position:absolute;top:0;bottom:0;z-index:6;pointer-events:none;opacity:0;}
+  .spine-shadow{
+    position:absolute;top:0;bottom:0;left:50%;width:70px;margin-left:-35px;z-index:3;
+    background:linear-gradient(to right, rgba(20,20,30,0) 0%, rgba(20,20,30,.14) 50%, rgba(20,20,30,0) 100%);
+    opacity:0;pointer-events:none;transition:opacity .25s;
+  }
+  .spine-shadow.on{opacity:1;}
+
+  .corner-zone{position:absolute;top:0;bottom:0;width:32%;z-index:8;cursor:pointer;}
+  .corner-zone.left{left:0;}
+  .corner-zone.right{right:0;}
+
+  .controls{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:22px;flex-wrap:wrap;}
+  .ctl-btn{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#5b6270;
+    width:36px;height:36px;border-radius:50%;font-size:15px;cursor:pointer;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);
+    display:flex;align-items:center;justify-content:center;transition:all .15s;
+  }
+  .ctl-btn:hover:not(:disabled){border-color:#c7ccd8;color:#1c2230;box-shadow:0 3px 10px rgba(20,24,36,.16);}
+  .ctl-btn:disabled{opacity:.28;cursor:default;}
+  .page-count{font-size:12.5px;color:#7d8494;font-weight:700;min-width:78px;text-align:center;}
+  .zoom-pct{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#7d8494;
+    font-size:11.5px;font-weight:700;padding:0 13px;height:36px;border-radius:18px;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);
+    display:flex;align-items:center;cursor:pointer;min-width:50px;justify-content:center;
+  }
+  .zoom-pct:hover{border-color:#c7ccd8;color:#1c2230;}
+  .divider{width:1px;height:20px;background:#d8dbe2;}
+
+  .hint{font-size:11px;color:#a7acb8;margin-top:16px;text-align:center;max-width:560px;line-height:1.7;}
+
+  .zoom-viewport.zoomed{
+    position:fixed;inset:0;width:100vw;height:100vh;z-index:300;
+    aspect-ratio:auto;
+    background:rgba(241,242,245,.97);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    display:flex;align-items:center;justify-content:center;padding:52px;
+    transition:none;
+  }
+  .zoom-viewport.zoomed .stage{
+    width:auto;height:auto;max-width:100%;max-height:100%;
+    aspect-ratio:var(--ar,0.707);
+  }
+  body.is-zoomed{overflow:hidden;}
+  .zoom-exit{
+    display:none;position:fixed;top:22px;right:24px;z-index:301;
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);color:#5b6270;
+    width:38px;height:38px;border-radius:50%;font-size:16px;cursor:pointer;
+    box-shadow:0 3px 10px rgba(20,24,36,.14);
+    align-items:center;justify-content:center;transition:all .15s;
+  }
+  .zoom-exit:hover{border-color:#c7ccd8;color:#1c2230;}
+  body.is-zoomed .zoom-exit{display:flex;}
+
+  /* ── 기본 틀 추가분: 재료 고르기 화면 · 글/그림 쪽 · 좁은 화면 ── */
+  .zoom-viewport{height:min(560px,66vh,calc((100vw - 32px) / var(--ar,0.707)));}
+  .pg-html{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#ffffff;}
+  .book-hidden{display:none !important;}
+  .start-panel{
+    background:#ffffff;border:1px solid rgba(20,24,36,.08);border-radius:22px;
+    box-shadow:0 16px 38px rgba(30,34,48,.10),0 2px 8px rgba(30,34,48,.06);
+    padding:34px 30px;width:min(460px,100%);text-align:center;
+    display:flex;flex-direction:column;gap:16px;align-items:center;
+  }
+  .start-panel.drag{border-color:#9aa2b1;box-shadow:0 0 0 4px rgba(154,162,177,.18),0 16px 38px rgba(30,34,48,.10);}
+  .start-panel h2{font-size:17px;font-weight:800;color:#2c313c;}
+  .start-panel p{font-size:12.5px;color:#8b93a3;line-height:1.7;}
+  .start-btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;}
+  .start-btn{
+    background:#ffffff;border:1px solid rgba(20,24,36,.10);color:#2c313c;
+    font:inherit;font-size:13.5px;font-weight:700;padding:0 18px;height:42px;border-radius:21px;cursor:pointer;
+    box-shadow:0 2px 7px rgba(20,24,36,.10);transition:all .15s;
+  }
+  .start-btn:hover{border-color:#c7ccd8;box-shadow:0 3px 10px rgba(20,24,36,.16);}
+  .start-prog{font-size:12.5px;color:#5b6270;font-weight:700;min-height:20px;}
+</style>
+</head>
+<body>
+
+  <a id="back-link" class="back-link" href="#" style="display:none">← 돌아가기</a>
+
+  <div id="hdr-sub" class="hdr-sub"></div>
+  <div id="hdr-title" class="hdr-title"></div>
+
+  <div class="stage-wrap">
+    <div id="start-panel" class="start-panel book-hidden">
+      <h2>책을 펼칠 재료를 골라 주세요</h2>
+      <div class="start-btns">
+        <button class="start-btn" id="pick-pdf" type="button">📂 PDF 열기</button>
+        <button class="start-btn" id="pick-photos" type="button">🖼️ 사진 고르기</button>
+        <button class="start-btn" id="pick-sample" type="button">👀 예시 책 보기</button>
+      </div>
+      <p>PDF나 사진을 이 상자에 끌어다 놓아도 돼요.<br>파일은 서버로 보내지 않고 이 브라우저 안에서만 써요.</p>
+      <div id="start-prog" class="start-prog"></div>
+      <input id="file-pdf" type="file" accept="application/pdf" hidden>
+      <input id="file-photos" type="file" accept="image/*" multiple hidden>
+    </div>
+    <button id="zoom-exit" class="zoom-exit" title="확대 닫기">✕</button>
+    <div id="zoom-viewport" class="zoom-viewport book-hidden">
+      <div id="stage" class="stage">
+        <div id="slot-cover" class="page-layer"></div>
+        <div id="slot-left" class="page-layer half left"></div>
+        <div id="slot-right" class="page-layer half right"></div>
+        <div id="flip-leaf" class="flip-leaf">
+          <div id="leaf-front" class="leaf-face"></div>
+          <div id="leaf-back" class="leaf-face back"></div>
+        </div>
+        <div id="flip-shade" class="flip-shade"></div>
+        <div id="spine-shadow" class="spine-shadow"></div>
+        <div id="zone-prev" class="corner-zone left"></div>
+        <div id="zone-next" class="corner-zone right"></div>
+      </div>
+    </div>
+
+    <div id="controls" class="controls book-hidden">
+      <button id="btn-prev" class="ctl-btn">‹</button>
+      <div id="page-count" class="page-count">표지 1 / 1</div>
+      <button id="btn-next" class="ctl-btn">›</button>
+      <div class="divider"></div>
+      <button id="btn-zoom-out" class="ctl-btn">−</button>
+      <div id="zoom-pct" class="zoom-pct" title="클릭하면 100%로 초기화">100%</div>
+      <button id="btn-zoom-in" class="ctl-btn">+</button>
+    </div>
+    <div id="hint" class="hint book-hidden">좌우 가장자리 클릭 · 버튼 · 방향키(← →)로 한 장씩 넘기기 &nbsp;·&nbsp; 휠/핀치/+ − 로 확대·축소 &nbsp;·&nbsp; 태블릿은 밀어서 넘기기 &nbsp;·&nbsp; 확대 중에는 드래그로 이동</div>
+  </div>
+
+<script>
+// ✏️ ===== 여기부터 바꿔도 돼요 =====
+const BOOK = {
+  sub: "햇살카페 따라하기 안내책",       // 책 위 작은 회색 라벨
+  title: "키오스크로 커피 주문하기",     // 책 위 굵은 제목
+  back: "", backLabel: "돌아가기",       // 돌아가기 링크 주소 (없으면 비워 두기)
+  pdf: "book.pdf",                     // 배포 후 같은 폴더에 이 PDF가 있으면 자동으로 열려요
+  photos: [],                          // 배포 후 같은 폴더의 사진 이름 목록: ["photo1.jpg", "photo2.jpg"]
+  pageW: 600, pageH: 848               // 글·그림 쪽(html)의 기준 크기(px). 이 크기에 맞춰 디자인하세요.
+};
+
+// 글·그림 쪽: 쪽 순서대로 { html: "..." }. 첫 번째가 표지예요.
+const PAGES_HTML = [
+  // 1쪽 (표지)
+  { html: `
+    <div style="width:100%;height:100%;background:linear-gradient(170deg,#faf7fc 0%,#ede4f7 100%);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:56px 46px;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#2b2236;box-sizing:border-box;border:12px solid #dcd0eb;">
+      <div style="background:#5a4375;color:#ffffff;font-size:20px;font-weight:700;padding:10px 26px;border-radius:999px;letter-spacing:0.04em;">햇살카페 따라하기 안내책</div>
+      <div style="text-align:center;">
+        <div style="font-size:52px;font-weight:900;line-height:1.25;color:#2b2236;word-break:keep-all;">키오스크로<br>커피 주문하기</div>
+        <div style="font-size:24px;font-weight:700;color:#68567d;margin-top:20px;line-height:1.45;">천천히 따라 하면<br>누구나 할 수 있어요</div>
+      </div>
+      <div style="position:relative;width:300px;height:310px;display:flex;align-items:center;justify-content:center;">
+        <div style="width:190px;height:250px;background:#3e334d;border-radius:20px;padding:14px;box-shadow:0 12px 24px rgba(45,28,68,0.16);display:flex;flex-direction:column;align-items:center;">
+          <div style="width:100%;height:175px;background:#ffffff;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px solid #dfd7eb;">
+            <div style="font-size:16px;font-weight:800;color:#5a4375;">햇살카페</div>
+            <div style="width:110px;height:32px;background:#ede6f5;border-radius:8px;"></div>
+            <div style="width:110px;height:32px;background:#8b64b8;border-radius:8px;"></div>
+          </div>
+          <div style="width:76px;height:14px;background:#231b2e;border-radius:6px;margin-top:16px;"></div>
+        </div>
+        <div style="position:absolute;right:8px;bottom:14px;width:116px;height:116px;background:#ffffff;border-radius:50%;box-shadow:0 8px 18px rgba(45,28,68,0.14);display:flex;align-items:center;justify-content:center;font-size:74px;border:4px solid #dcd0eb;">☕</div>
+      </div>
+      <div style="font-size:18px;font-weight:700;color:#7d6b94;">오른쪽을 눌러 한 장씩 넘겨 보세요 →</div>
+      <div style="font-size:16px;font-weight:800;color:#8262a8;letter-spacing:0.06em;">♥사랑먼저 기술나중♥</div>
+    </div>
+  ` },
+
+  // 2쪽 · 1단계
+  { html: `
+    <div style="width:100%;height:100%;background:#f7f4fb;display:flex;flex-direction:column;justify-content:space-between;padding:44px 42px;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#261f30;box-sizing:border-box;">
+      <div>
+        <div style="display:inline-block;background:#5c4775;color:#ffffff;font-size:21px;font-weight:800;padding:8px 22px;border-radius:12px;margin-bottom:14px;">1단계</div>
+        <div style="font-size:40px;font-weight:900;line-height:1.25;color:#221a2b;">화면을 눌러요</div>
+        <div style="font-size:25px;font-weight:700;line-height:1.55;color:#453a54;margin-top:14px;word-break:keep-all;">화면 아무 곳이나 손가락으로 한 번 눌러요.</div>
+      </div>
+      <div style="background:#ebe4f3;border-radius:26px;padding:24px;border:4px solid #d1c4e0;">
+        <div style="background:#ffffff;border-radius:18px;height:400px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;position:relative;border:3px solid #ddd3e8;">
+          <div style="font-size:18px;font-weight:700;color:#6e5a85;margin-bottom:18px;">햇살카페</div>
+          <div style="position:relative;padding:28px 24px;border-radius:20px;background:#faf7fd;border:2px dashed #c8b8db;text-align:center;">
+            <div style="font-size:32px;font-weight:900;color:#261f30;line-height:1.4;word-break:keep-all;">주문하려면<br>화면을 눌러 주세요</div>
+            <div style="position:absolute;inset:-14px;border:7px solid #e02424;border-radius:50%;box-shadow:0 0 0 4px rgba(224,36,36,0.18);pointer-events:none;"></div>
+          </div>
+          <div style="margin-top:24px;font-size:19px;font-weight:800;color:#e02424;">👆 빨간 동그라미 부분을 눌러요</div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:700;color:#8a7a9e;">
+        <span>2쪽</span>
+        <span style="font-size:15px;font-weight:800;color:#8b6cb0;">♥사랑먼저 기술나중♥</span>
+      </div>
+    </div>
+  ` },
+
+  // 3쪽 · 2단계
+  { html: `
+    <div style="width:100%;height:100%;background:#f7f4fb;display:flex;flex-direction:column;justify-content:space-between;padding:44px 42px;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#261f30;box-sizing:border-box;">
+      <div>
+        <div style="display:inline-block;background:#5c4775;color:#ffffff;font-size:21px;font-weight:800;padding:8px 22px;border-radius:12px;margin-bottom:14px;">2단계</div>
+        <div style="font-size:38px;font-weight:900;line-height:1.25;color:#221a2b;word-break:keep-all;">먹고 갈지, 가져갈지 골라요</div>
+        <div style="font-size:24px;font-weight:700;line-height:1.55;color:#453a54;margin-top:14px;word-break:keep-all;">카페에서 마시면 '매장에서 먹어요', 들고 가면 '포장해요'를 눌러요.</div>
+      </div>
+      <div style="background:#ebe4f3;border-radius:26px;padding:24px;border:4px solid #d1c4e0;">
+        <div style="background:#ffffff;border-radius:18px;height:380px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:22px;border:3px solid #ddd3e8;">
+          <div style="font-size:21px;font-weight:800;color:#524463;margin-bottom:26px;">식사 장소를 선택해 주세요</div>
+          <div style="display:flex;gap:18px;width:100%;justify-content:center;">
+            <div style="position:relative;flex:1;height:210px;background:#f4eefb;border:3px solid #bba8d1;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;">
+              <div style="font-size:52px;">☕</div>
+              <div style="font-size:24px;font-weight:900;color:#2b2236;text-align:center;line-height:1.3;">매장에서<br>먹어요</div>
+              <div style="position:absolute;inset:-12px;border:7px solid #e02424;border-radius:50%;box-shadow:0 0 0 4px rgba(224,36,36,0.18);pointer-events:none;"></div>
+            </div>
+            <div style="flex:1;height:210px;background:#f8f6fb;border:3px solid #d7cde3;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;">
+              <div style="font-size:52px;">🛍️</div>
+              <div style="font-size:24px;font-weight:900;color:#524463;text-align:center;line-height:1.3;">포장해요</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:700;color:#8a7a9e;">
+        <span style="font-size:15px;font-weight:800;color:#8b6cb0;">♥사랑먼저 기술나중♥</span>
+        <span>3쪽</span>
+      </div>
+    </div>
+  ` },
+
+  // 4쪽 · 3단계
+  { html: `
+    <div style="width:100%;height:100%;background:#f5f2fa;display:flex;flex-direction:column;justify-content:space-between;padding:44px 42px;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#261f30;box-sizing:border-box;">
+      <div>
+        <div style="display:inline-block;background:#61487d;color:#ffffff;font-size:21px;font-weight:800;padding:8px 22px;border-radius:12px;margin-bottom:14px;">3단계</div>
+        <div style="font-size:40px;font-weight:900;line-height:1.25;color:#221a2b;">메뉴를 골라요</div>
+        <div style="font-size:24px;font-weight:700;line-height:1.55;color:#453a54;margin-top:14px;word-break:keep-all;">위쪽 '커피' 칸을 누르고, 마시고 싶은 메뉴 사진을 눌러요.</div>
+      </div>
+      <div style="background:#e8e0f2;border-radius:26px;padding:22px;border:4px solid #cec0de;">
+        <div style="background:#ffffff;border-radius:18px;height:400px;padding:18px;border:3px solid #ddd3e8;display:flex;flex-direction:column;gap:16px;">
+          <div style="display:flex;gap:10px;">
+            <div style="flex:1;background:#61487d;color:#ffffff;font-size:21px;font-weight:900;padding:12px 0;border-radius:12px;text-align:center;">커피</div>
+            <div style="flex:1;background:#f2edf8;color:#625375;font-size:21px;font-weight:800;padding:12px 0;border-radius:12px;text-align:center;">차</div>
+            <div style="flex:1;background:#f2edf8;color:#625375;font-size:21px;font-weight:800;padding:12px 0;border-radius:12px;text-align:center;">디저트</div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1;">
+            <div style="position:relative;background:#f5effb;border:3px solid #bfa9d6;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;">
+              <div style="font-size:40px;">☕</div>
+              <div style="font-size:19px;font-weight:900;color:#2b2236;margin-top:4px;text-align:center;">따뜻한 아메리카노</div>
+              <div style="font-size:17px;font-weight:700;color:#68567d;">3,500원</div>
+              <div style="position:absolute;inset:-10px;border:7px solid #e02424;border-radius:50%;box-shadow:0 0 0 4px rgba(224,36,36,0.18);pointer-events:none;"></div>
+            </div>
+            <div style="background:#f9f7fc;border:2px solid #dfd6ea;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;">
+              <div style="font-size:40px;">🧊</div>
+              <div style="font-size:19px;font-weight:800;color:#453a54;margin-top:4px;text-align:center;">시원한 아메리카노</div>
+              <div style="font-size:17px;font-weight:700;color:#736682;">3,500원</div>
+            </div>
+            <div style="background:#f9f7fc;border:2px solid #dfd6ea;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;">
+              <div style="font-size:40px;">🥛</div>
+              <div style="font-size:19px;font-weight:800;color:#453a54;margin-top:4px;text-align:center;">카페라떼</div>
+              <div style="font-size:17px;font-weight:700;color:#736682;">4,000원</div>
+            </div>
+            <div style="background:#f9f7fc;border:2px solid #dfd6ea;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;">
+              <div style="font-size:40px;">🍫</div>
+              <div style="font-size:19px;font-weight:800;color:#453a54;margin-top:4px;text-align:center;">카페모카</div>
+              <div style="font-size:17px;font-weight:700;color:#736682;">4,500원</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:700;color:#8a7a9e;">
+        <span>4쪽</span>
+        <span style="font-size:15px;font-weight:800;color:#8b6cb0;">♥사랑먼저 기술나중♥</span>
+      </div>
+    </div>
+  ` },
+
+  // 5쪽 · 4단계
+  { html: `
+    <div style="width:100%;height:100%;background:#f5f2fa;display:flex;flex-direction:column;justify-content:space-between;padding:44px 42px;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#261f30;box-sizing:border-box;">
+      <div>
+        <div style="display:inline-block;background:#61487d;color:#ffffff;font-size:21px;font-weight:800;padding:8px 22px;border-radius:12px;margin-bottom:14px;">4단계</div>
+        <div style="font-size:40px;font-weight:900;line-height:1.25;color:#221a2b;">크기와 온도를 골라요</div>
+        <div style="font-size:24px;font-weight:700;line-height:1.55;color:#453a54;margin-top:14px;word-break:keep-all;">컵 크기와 따뜻하게·차갑게를 골라요. 잘 모르면 '보통'을 눌러요.</div>
+      </div>
+      <div style="background:#e8e0f2;border-radius:26px;padding:24px;border:4px solid #cec0de;">
+        <div style="background:#ffffff;border-radius:18px;height:380px;padding:24px;border:3px solid #ddd3e8;display:flex;flex-direction:column;justify-content:center;gap:26px;">
+          <div>
+            <div style="font-size:20px;font-weight:800;color:#524463;margin-bottom:12px;">컵 크기 선택</div>
+            <div style="display:flex;gap:16px;">
+              <div style="position:relative;flex:1;height:86px;background:#f5effb;border:3px solid #bfa9d6;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;color:#2b2236;">
+                보통
+                <div style="position:absolute;inset:-12px;border:7px solid #e02424;border-radius:50%;box-shadow:0 0 0 4px rgba(224,36,36,0.18);pointer-events:none;"></div>
+              </div>
+              <div style="flex:1;height:86px;background:#f8f6fb;border:3px solid #d7cde3;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#524463;">큰 것</div>
+            </div>
+          </div>
+          <div style="height:2px;background:#ebe4f2;"></div>
+          <div>
+            <div style="font-size:20px;font-weight:800;color:#524463;margin-bottom:12px;">온도 선택</div>
+            <div style="display:flex;gap:16px;">
+              <div style="flex:1;height:86px;background:#fbf2f6;border:3px solid #e2bfd0;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:25px;font-weight:900;color:#8c325b;">따뜻하게</div>
+              <div style="flex:1;height:86px;background:#f2f4fb;border:3px solid #c2cae6;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:25px;font-weight:900;color:#394c82;">차갑게</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:700;color:#8a7a9e;">
+        <span style="font-size:15px;font-weight:800;color:#8b6cb0;">♥사랑먼저 기술나중♥</span>
+        <span>5쪽</span>
+      </div>
+    </div>
+  ` },
+
+  // 6쪽 · 5단계
+  { html: `
+    <div style="width:100%;height:100%;background:#f6f3fa;display:flex;flex-direction:column;justify-content:space-between;padding:44px 42px;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#261f30;box-sizing:border-box;">
+      <div>
+        <div style="display:inline-block;background:#594373;color:#ffffff;font-size:21px;font-weight:800;padding:8px 22px;border-radius:12px;margin-bottom:14px;">5단계</div>
+        <div style="font-size:40px;font-weight:900;line-height:1.25;color:#221a2b;">장바구니에 담아요</div>
+        <div style="font-size:25px;font-weight:700;line-height:1.55;color:#453a54;margin-top:14px;word-break:keep-all;">고른 것이 맞으면 오른쪽 아래 '담기' 버튼을 눌러요.</div>
+      </div>
+      <div style="background:#eae2f2;border-radius:26px;padding:24px;border:4px solid #cfc2de;">
+        <div style="background:#ffffff;border-radius:18px;height:390px;padding:24px;border:3px solid #ddd3e8;display:flex;flex-direction:column;justify-content:space-between;">
+          <div style="background:#f9f7fc;border:2px solid #e1d8eb;border-radius:16px;padding:22px;">
+            <div style="font-size:19px;font-weight:800;color:#68567d;margin-bottom:10px;">고른 메뉴 확인</div>
+            <div style="font-size:27px;font-weight:900;color:#261f30;">☕ 따뜻한 아메리카노</div>
+            <div style="font-size:22px;font-weight:700;color:#524463;margin-top:8px;">옵션: 보통 · 따뜻하게 · 1잔</div>
+            <div style="font-size:26px;font-weight:900;color:#594373;margin-top:14px;text-align:right;">3,500원</div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;align-items:center;gap:14px;">
+            <div style="padding:18px 26px;background:#f2edf7;border-radius:16px;font-size:23px;font-weight:800;color:#625375;">취소</div>
+            <div style="position:relative;padding:18px 44px;background:#654887;border-radius:16px;font-size:27px;font-weight:900;color:#ffffff;">
+              담기
+              <div style="position:absolute;inset:-14px;border:7px solid #e02424;border-radius:50%;box-shadow:0 0 0 4px rgba(224,36,36,0.18);pointer-events:none;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:700;color:#8a7a9e;">
+        <span>6쪽</span>
+        <span style="font-size:15px;font-weight:800;color:#8b6cb0;">♥사랑먼저 기술나중♥</span>
+      </div>
+    </div>
+  ` },
+
+  // 7쪽 · 6단계
+  { html: `
+    <div style="width:100%;height:100%;background:#f6f3fa;display:flex;flex-direction:column;justify-content:space-between;padding:44px 42px;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#261f30;box-sizing:border-box;">
+      <div>
+        <div style="display:inline-block;background:#594373;color:#ffffff;font-size:21px;font-weight:800;padding:8px 22px;border-radius:12px;margin-bottom:14px;">6단계</div>
+        <div style="font-size:40px;font-weight:900;line-height:1.25;color:#221a2b;">주문 내용을 확인해요</div>
+        <div style="font-size:24px;font-weight:700;line-height:1.55;color:#453a54;margin-top:14px;word-break:keep-all;">목록을 보고 맞으면 '주문하기'. 잘못 담았으면 메뉴 옆 X를 눌러 빼요.</div>
+      </div>
+      <div style="background:#eae2f2;border-radius:26px;padding:24px;border:4px solid #cfc2de;">
+        <div style="background:#ffffff;border-radius:18px;height:380px;padding:22px;border:3px solid #ddd3e8;display:flex;flex-direction:column;justify-content:space-between;">
+          <div>
+            <div style="font-size:20px;font-weight:800;color:#524463;margin-bottom:12px;">🛒 장바구니 목록</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;background:#f9f7fc;border:2px solid #dfd6ea;border-radius:14px;padding:16px 18px;">
+              <div>
+                <div style="font-size:23px;font-weight:900;color:#261f30;">따뜻한 아메리카노 (보통)</div>
+                <div style="font-size:20px;font-weight:700;color:#524463;margin-top:4px;">1개 · 3,500원</div>
+              </div>
+              <div style="width:40px;height:40px;border-radius:10px;background:#ebe4f3;color:#524463;font-size:22px;font-weight:900;display:flex;align-items:center;justify-content:center;">X</div>
+            </div>
+          </div>
+          <div style="border-top:2px solid #ebe4f2;padding-top:16px;display:flex;align-items:center;justify-content:space-between;">
+            <div>
+              <div style="font-size:18px;font-weight:700;color:#68567d;">합계 금액</div>
+              <div style="font-size:30px;font-weight:900;color:#261f30;">3,500원</div>
+            </div>
+            <div style="position:relative;padding:18px 34px;background:#654887;border-radius:16px;font-size:26px;font-weight:900;color:#ffffff;">
+              주문하기
+              <div style="position:absolute;inset:-14px;border:7px solid #e02424;border-radius:50%;box-shadow:0 0 0 4px rgba(224,36,36,0.18);pointer-events:none;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:700;color:#8a7a9e;">
+        <span style="font-size:15px;font-weight:800;color:#8b6cb0;">♥사랑먼저 기술나중♥</span>
+        <span>7쪽</span>
+      </div>
+    </div>
+  ` },
+
+  // 8쪽 · 7단계
+  { html: `
+    <div style="width:100%;height:100%;background:#f7f4fb;display:flex;flex-direction:column;justify-content:space-between;padding:44px 42px;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#261f30;box-sizing:border-box;">
+      <div>
+        <div style="display:inline-block;background:#5c4775;color:#ffffff;font-size:21px;font-weight:800;padding:8px 22px;border-radius:12px;margin-bottom:14px;">7단계</div>
+        <div style="font-size:40px;font-weight:900;line-height:1.25;color:#221a2b;">결제 방법을 골라요</div>
+        <div style="font-size:25px;font-weight:700;line-height:1.55;color:#453a54;margin-top:14px;word-break:keep-all;">카드로 낼 때는 '카드 결제'를 눌러요.</div>
+      </div>
+      <div style="background:#ebe4f3;border-radius:26px;padding:24px;border:4px solid #d1c4e0;">
+        <div style="background:#ffffff;border-radius:18px;height:390px;padding:24px;border:3px solid #ddd3e8;display:flex;flex-direction:column;justify-content:center;">
+          <div style="font-size:21px;font-weight:800;color:#5c4775;text-align:center;margin-bottom:24px;">결제 수단을 선택해 주세요</div>
+          <div style="display:flex;gap:14px;">
+            <div style="position:relative;flex:1.15;height:200px;background:#f4eefb;border:3px solid #bba8d1;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;">
+              <div style="font-size:48px;">💳</div>
+              <div style="font-size:24px;font-weight:900;color:#2b2236;text-align:center;">카드 결제</div>
+              <div style="position:absolute;inset:-12px;border:7px solid #e02424;border-radius:50%;box-shadow:0 0 0 4px rgba(224,36,36,0.18);pointer-events:none;"></div>
+            </div>
+            <div style="flex:1;height:200px;background:#f8f6fb;border:2px solid #d7cde3;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;">
+              <div style="font-size:44px;">📱</div>
+              <div style="font-size:21px;font-weight:800;color:#524463;text-align:center;">간편 결제</div>
+            </div>
+            <div style="flex:1;height:200px;background:#f8f6fb;border:2px solid #d7cde3;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;">
+              <div style="font-size:44px;">🎟️</div>
+              <div style="font-size:21px;font-weight:800;color:#524463;text-align:center;">쿠폰</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:700;color:#8a7a9e;">
+        <span>8쪽</span>
+        <span style="font-size:15px;font-weight:800;color:#8b6cb0;">♥사랑먼저 기술나중♥</span>
+      </div>
+    </div>
+  ` },
+
+  // 9쪽 · 8단계
+  { html: `
+    <div style="width:100%;height:100%;background:#f7f4fb;display:flex;flex-direction:column;justify-content:space-between;padding:44px 42px;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#261f30;box-sizing:border-box;">
+      <div>
+        <div style="display:inline-block;background:#5c4775;color:#ffffff;font-size:21px;font-weight:800;padding:8px 22px;border-radius:12px;margin-bottom:14px;">8단계</div>
+        <div style="font-size:38px;font-weight:900;line-height:1.25;color:#221a2b;word-break:keep-all;">카드를 꽂고 번호표를 받아요</div>
+        <div style="font-size:23px;font-weight:700;line-height:1.5;color:#453a54;margin-top:12px;word-break:keep-all;">화면 아래 투입구에 카드를 꽂아요. 번호표가 나오면 내 번호가 불릴 때 받으러 가요.</div>
+      </div>
+      <div style="background:#ebe4f3;border-radius:26px;padding:22px;border:4px solid #d1c4e0;">
+        <div style="background:#ffffff;border-radius:18px;height:365px;padding:20px;border:3px solid #ddd3e8;display:flex;align-items:center;justify-content:space-around;gap:16px;">
+          <div style="display:flex;flex-direction:column;align-items:center;gap:12px;">
+            <div style="font-size:20px;font-weight:800;color:#524463;">아래 카드 투입구</div>
+            <div style="position:relative;padding:22px 26px;background:#f8f6fb;border-radius:18px;border:3px solid #d7cde3;display:flex;flex-direction:column;align-items:center;gap:10px;">
+              <div style="width:130px;height:16px;background:#261f30;border-radius:8px;"></div>
+              <div style="font-size:34px;font-weight:900;color:#261f30;">⬆️</div>
+              <div style="width:94px;height:62px;background:#725596;border-radius:10px;color:#ffffff;font-size:17px;font-weight:800;display:flex;align-items:center;justify-content:center;">신용카드</div>
+              <div style="position:absolute;inset:-12px;border:7px solid #e02424;border-radius:50%;box-shadow:0 0 0 4px rgba(224,36,36,0.18);pointer-events:none;"></div>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:12px;">
+            <div style="font-size:20px;font-weight:800;color:#524463;">주문 번호표</div>
+            <div style="width:175px;height:210px;background:#fcfaff;border:3px dashed #bba8d1;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;box-shadow:0 6px 14px rgba(45,28,68,0.06);">
+              <div style="font-size:18px;font-weight:700;color:#68567d;">대기번호</div>
+              <div style="font-size:44px;font-weight:900;color:#2b2236;letter-spacing:0.02em;">A-27</div>
+              <div style="font-size:16px;font-weight:700;color:#78648f;">햇살카페</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:700;color:#8a7a9e;">
+        <span style="font-size:15px;font-weight:800;color:#8b6cb0;">♥사랑먼저 기술나중♥</span>
+        <span>9쪽</span>
+      </div>
+    </div>
+  ` },
+
+  // 10쪽 (뒤표지)
+  { html: `
+    <div style="width:100%;height:100%;background:linear-gradient(170deg,#faf7fc 0%,#ede4f7 100%);display:flex;flex-direction:column;justify-content:space-between;padding:48px 44px;font-family:'Pretendard','Noto Sans KR',sans-serif;color:#2b2236;box-sizing:border-box;border:12px solid #dcd0eb;">
+      <div style="text-align:center;">
+        <div style="font-size:44px;margin-bottom:8px;">👏</div>
+        <div style="font-size:35px;font-weight:900;line-height:1.3;color:#2b2236;word-break:keep-all;">잘하셨어요!<br>다음엔 혼자서도 할 수 있어요</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:18px;">
+        <div style="background:#ffffff;border-radius:18px;padding:20px 22px;border:2px solid #dcd0eb;">
+          <div style="font-size:22px;font-weight:900;color:#5a4375;">Q. 앞 화면으로 가고 싶어요</div>
+          <div style="font-size:21px;font-weight:700;color:#2b2236;margin-top:8px;line-height:1.45;word-break:keep-all;">→ 왼쪽 위 '이전' 버튼을 눌러요.</div>
+        </div>
+        <div style="background:#ffffff;border-radius:18px;padding:20px 22px;border:2px solid #dcd0eb;">
+          <div style="font-size:22px;font-weight:900;color:#5a4375;">Q. 갑자기 처음 화면이 됐어요</div>
+          <div style="font-size:21px;font-weight:700;color:#2b2236;margin-top:8px;line-height:1.45;word-break:keep-all;">→ 시간이 지나면 처음으로 돌아가요. 다시 1단계부터 해요.</div>
+        </div>
+        <div style="background:#ffffff;border-radius:18px;padding:20px 22px;border:2px solid #dcd0eb;">
+          <div style="font-size:22px;font-weight:900;color:#5a4375;">Q. 도저히 모르겠어요</div>
+          <div style="font-size:21px;font-weight:700;color:#2b2236;margin-top:8px;line-height:1.45;word-break:keep-all;">→ '직원 호출' 버튼을 누르거나 카운터에 물어봐요.</div>
+        </div>
+      </div>
+      <div style="text-align:center;">
+        <div style="font-size:19px;font-weight:800;color:#78648f;">햇살카페 따라하기 안내책 · 끝</div>
+        <div style="font-size:16px;font-weight:800;color:#8262a8;margin-top:6px;letter-spacing:0.06em;">♥사랑먼저 기술나중♥</div>
+      </div>
+    </div>
+  ` }
+];
+
+// 추가 기능 자리: 책이 준비되면 실행돼요.
+// 쓸 수 있는 것: BOOKAPI.goNext(), BOOKAPI.goPrev(), BOOKAPI.goTo(쪽), BOOKAPI.total,
+//               window.onPageChange = (지금쪽) => { ... }
+function extras(){
+  // 듣기 편안하고 기분 좋아지는 따뜻한 피아노·오르골 선율 배경음악 (Web Audio API)
+  const controlsEl = document.getElementById('controls');
+  if (!controlsEl || document.getElementById('bgm-toggle')) return;
+
+  const div = document.createElement('div');
+  div.className = 'divider';
+  const btn = document.createElement('button');
+  btn.id = 'bgm-toggle';
+  btn.type = 'button';
+  btn.className = 'zoom-pct';
+  btn.style.gap = '6px';
+  btn.style.color = '#5a4375';
+  btn.textContent = '🎵 음악 켜기';
+  controlsEl.appendChild(div);
+  controlsEl.appendChild(btn);
+
+  let audioCtx = null;
+  let timerId = null;
+  let isPlaying = false;
+  let stepIdx = 0;
+
+  // F장조 기반의 따뜻하고 기분 좋아지는 멜로디와 부드러운 화음 (편안한 96 BPM)
+  const STEP_SEC = 0.31;
+  const SCORE = [
+    // [멜로디 Hz, 화음 베이스 Hz]
+    [349.23, 174.61], [0, 0], [440.00, 220.00], [523.25, 261.63],
+    [587.33, 174.61], [0, 0], [523.25, 220.00], [440.00, 261.63],
+    [493.88, 196.00], [0, 0], [523.25, 246.94], [587.33, 293.66],
+    [523.25, 261.63], [0, 0], [440.00, 196.00], [0, 0],
+
+    [392.00, 196.00], [0, 0], [440.00, 246.94], [523.25, 293.66],
+    [493.88, 174.61], [0, 0], [440.00, 220.00], [392.00, 261.63],
+    [349.23, 174.61], [0, 0], [440.00, 220.00], [392.00, 261.63],
+    [349.23, 174.61], [0, 0], [0, 0], [0, 0]
+  ];
+
+  function playSoftTone(freq, time, duration, volume, type) {
+    if (!audioCtx || !freq) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, time);
+
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(volume, time + 0.035);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(time);
+    osc.stop(time + duration + 0.02);
+  }
+
+  function tick() {
+    if (!isPlaying || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const [melody, chord] = SCORE[stepIdx % SCORE.length];
+    if (melody) playSoftTone(melody, now, STEP_SEC * 2.1, 0.052, 'sine');
+    if (chord) playSoftTone(chord, now, STEP_SEC * 2.6, 0.026, 'triangle');
+    stepIdx++;
+  }
+
+  function startMusic() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (isPlaying) return;
+    isPlaying = true;
+    btn.textContent = '🔊 음악 끄기';
+    tick();
+    timerId = setInterval(tick, STEP_SEC * 1000);
+  }
+
+  function stopMusic() {
+    isPlaying = false;
+    btn.textContent = '🎵 음악 켜기';
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+  }
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (isPlaying) stopMusic();
+    else startMusic();
+  });
+
+  // 책 화면을 처음 클릭하거나 넘길 때 자연스럽게 음악 시작
+  const autoStart = () => {
+    if (!isPlaying) startMusic();
+    document.removeEventListener('pointerdown', autoStart);
+    document.removeEventListener('keydown', autoStart);
+  };
+  document.addEventListener('pointerdown', autoStart);
+  document.addEventListener('keydown', autoStart);
+}
+// 🔒 ===== 여기부터는 바꾸지 마세요 (우리 플립북 기본 틀) =====
+
+let PAGES = [];
+const $id = id => document.getElementById(id);
+document.title = BOOK.title;
+$id('hdr-sub').textContent = BOOK.sub;
+$id('hdr-title').textContent = BOOK.title;
+if (BOOK.back) { const b = $id('back-link'); b.href = BOOK.back; b.textContent = '← ' + BOOK.backLabel; b.style.display = 'flex'; }
+
+const SAMPLE = [
+  {html:'<div style="height:100%;background:linear-gradient(160deg,#fdf6ec,#f3e6d3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:120px">🐱</div><div style="font-size:44px;font-weight:800">고양이 반장의 하루</div><div style="font-size:20px;color:#8a7560">예시 그림책</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#fffaf2;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🌅</div><div style="font-size:28px;line-height:1.75">아침 해가 골목을 비추면<br>고양이 반장은 제일 먼저<br>순찰을 나서요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#f4f8ff;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#25303a"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🧺</div><div style="font-size:28px;line-height:1.75">시장 할머니의 바구니가<br>기우뚱! 반장이 꼬리로<br>살짝 받쳐 드렸어요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#eef6f1;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#24352c"><div style="font-size:150px;text-align:center;margin:40px 0 50px">☔</div><div style="font-size:28px;line-height:1.75">비가 오는 오후에는<br>처마 밑에서 아이들과<br>빗소리를 들었지요.</div></div>'},
+  {html:'<div style="height:100%;padding:60px 54px;background:#1f2540;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#f3eee4"><div style="font-size:150px;text-align:center;margin:40px 0 50px">🌙</div><div style="font-size:28px;line-height:1.75">별이 뜨면 반장은<br>지붕 위에서 골목을<br>한 번 더 둘러봐요.</div></div>'},
+  {html:'<div style="height:100%;background:linear-gradient(160deg,#f3e6d3,#fdf6ec);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-family:Pretendard,\'Noto Sans KR\',sans-serif;color:#3a2f25"><div style="font-size:30px;font-weight:800">끝</div><div style="font-size:18px;color:#8a7560">우리 플립북 기본 틀 예시</div></div>'}
+];
+
+function setProg(msg){ $id('start-prog').textContent = msg || ''; }
+function loadScript(src){ return new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); }
+async function pdfToPages(buf){
+  if (!window.pdfjsLib) {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  const list = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    setProg(`책을 펼치는 중… ${i} / ${pdf.numPages}쪽`);
+    const page = await pdf.getPage(i);
+    const vp = page.getViewport({ scale: 1.8 });
+    const c = document.createElement('canvas');
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    list.push({ src: c.toDataURL('image/jpeg', 0.8), w: c.width, h: c.height });
+  }
+  return list;
+}
+function loadImage(url){ return new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = url; }); }
+async function photosToPages(urls){
+  const W = 1000, H = 1414, pad = 56, list = [];
+  for (let i = 0; i < urls.length; i++) {
+    setProg(`사진을 책에 붙이는 중… ${i + 1} / ${urls.length}장`);
+    const im = await loadImage(urls[i]);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    const k = Math.min((W - pad * 2) / im.naturalWidth, (H - pad * 2) / im.naturalHeight);
+    const w = im.naturalWidth * k, h = im.naturalHeight * k;
+    ctx.drawImage(im, (W - w) / 2, (H - h) / 2, w, h);
+    list.push({ src: c.toDataURL('image/jpeg', 0.82), w: W, h: H });
+  }
+  return list;
+}
+function showPanel(){ $id('start-panel').classList.remove('book-hidden'); }
+async function openPdfFile(file){
+  try { setProg('PDF를 여는 중…'); PAGES = await pdfToPages(await file.arrayBuffer()); startBook(); }
+  catch (e) { setProg('PDF를 열지 못했어요. 다른 파일로 해 보세요.'); }
+}
+async function openPhotoFiles(files){
+  const imgs = [...files].filter(f => f.type.startsWith('image/'));
+  if (!imgs.length) return;
+  try { PAGES = await photosToPages(imgs.map(f => URL.createObjectURL(f))); startBook(); }
+  catch (e) { setProg('사진을 불러오지 못했어요.'); }
+}
+$id('pick-pdf').addEventListener('click', () => $id('file-pdf').click());
+$id('pick-photos').addEventListener('click', () => $id('file-photos').click());
+$id('pick-sample').addEventListener('click', () => { PAGES = SAMPLE.map(p => ({ html: p.html, w: BOOK.pageW, h: BOOK.pageH })); startBook(); });
+$id('file-pdf').addEventListener('change', e => { if (e.target.files[0]) openPdfFile(e.target.files[0]); });
+$id('file-photos').addEventListener('change', e => openPhotoFiles(e.target.files));
+const panelEl = $id('start-panel');
+panelEl.addEventListener('dragover', e => { e.preventDefault(); panelEl.classList.add('drag'); });
+panelEl.addEventListener('dragleave', () => panelEl.classList.remove('drag'));
+panelEl.addEventListener('drop', e => {
+  e.preventDefault(); panelEl.classList.remove('drag');
+  const fs = [...e.dataTransfer.files];
+  const pdf = fs.find(f => f.type === 'application/pdf');
+  if (pdf) openPdfFile(pdf); else openPhotoFiles(fs);
+});
+
+async function boot(){
+  if (PAGES_HTML.length) { PAGES = PAGES_HTML.map(p => ({ html: p.html, w: BOOK.pageW, h: BOOK.pageH })); return startBook(); }
+  if (location.protocol.startsWith('http')) {
+    if (BOOK.photos.length) { try { PAGES = await photosToPages(BOOK.photos); return startBook(); } catch (e) {} }
+    if (BOOK.pdf) {
+      try { const r = await fetch(BOOK.pdf); if (r.ok) { setProg('PDF를 여는 중…'); showPanel(); PAGES = await pdfToPages(await r.arrayBuffer()); return startBook(); } } catch (e) {}
+    }
+  }
+  setProg(''); showPanel();
+}
+
+function startBook(){
+  ['start-panel'].forEach(id => $id(id).classList.add('book-hidden'));
+  ['zoom-viewport', 'controls', 'hint'].forEach(id => $id(id).classList.remove('book-hidden'));
+const TOTAL = PAGES.length;
+const AR_SINGLE = PAGES[0].w / PAGES[0].h;
+const AR_SPREAD = AR_SINGLE * 2;
+function pageSrc(n){ return PAGES[n-1].src; }
+
+const viewport = document.getElementById('zoom-viewport');
+const stageEl = document.getElementById('stage');
+const slotCover = document.getElementById('slot-cover');
+const slotLeft = document.getElementById('slot-left');
+const slotRight = document.getElementById('slot-right');
+const leaf = document.getElementById('flip-leaf');
+const leafFront = document.getElementById('leaf-front');
+const leafBack = document.getElementById('leaf-back');
+const shadeEl = document.getElementById('flip-shade');
+const spineEl = document.getElementById('spine-shadow');
+const pageCountEl = document.getElementById('page-count');
+const btnPrev = document.getElementById('btn-prev');
+const btnNext = document.getElementById('btn-next');
+
+let mode='cover', leftNum=0, rightNum=0, flipping=false;
+
+function updateUI(){
+  if(mode==='cover'){
+    slotCover.style.display='block';
+    slotLeft.style.display='none';
+    slotRight.style.display='none';
+    paint(slotCover,1);
+    viewport.style.setProperty('--ar', AR_SINGLE);
+    pageCountEl.textContent = `표지 1 / ${TOTAL}`;
+    spineEl.classList.remove('on');
+    btnPrev.disabled=true;
+    btnNext.disabled = TOTAL<2;
+  } else {
+    slotCover.style.display='none';
+    slotLeft.style.display='block';
+    slotRight.style.display='block';
+    paint(slotLeft,leftNum);
+    if(rightNum<=TOTAL){
+      slotRight.style.visibility='visible';
+      paint(slotRight,rightNum);
+      pageCountEl.textContent = `${leftNum} - ${rightNum} / ${TOTAL}`;
+    } else {
+      slotRight.style.visibility='hidden';
+      pageCountEl.textContent = `${leftNum} / ${TOTAL}`;
+    }
+    viewport.style.setProperty('--ar', AR_SPREAD);
+    spineEl.classList.add('on');
+    btnPrev.disabled=false;
+    btnNext.disabled = rightNum>=TOTAL;
+  }
+  layoutZoomedStage();
+  fitAll();
+  if (typeof window.onPageChange === 'function') { try { window.onPageChange(mode === 'cover' ? 1 : leftNum); } catch (e) {} }
+}
+
+function easeInOutCubic(t){ return t<0.5 ? 4*t*t*t : 1-Math.pow(-2*t+2,3)/2; }
+
+function animateLeaf(cfg, onDone){
+  flipping = true;
+  leaf.style.left = cfg.left;
+  leaf.style.width = cfg.width;
+  leaf.style.transformOrigin = cfg.origin;
+  paint(leafFront,cfg.front);
+  paint(leafBack,cfg.back);
+  shadeEl.style.left = cfg.left;
+  shadeEl.style.width = cfg.width;
+  shadeEl.style.background = cfg.shadeDir==='right'
+    ? 'linear-gradient(to right, rgba(0,0,0,.5), rgba(0,0,0,0) 55%)'
+    : 'linear-gradient(to left, rgba(0,0,0,.5), rgba(0,0,0,0) 55%)';
+  leaf.style.display='block';
+  leaf.style.transform = `rotateY(${cfg.fromDeg}deg)`;
+  const duration=620;
+  const start=performance.now();
+  const span=cfg.toDeg-cfg.fromDeg;
+  function step(now){
+    const t=Math.min(1,(now-start)/duration);
+    const eased=easeInOutCubic(t);
+    const angle=cfg.fromDeg+span*eased;
+    const lift=Math.sin(t*Math.PI)*7;
+    leaf.style.transform = `rotateY(${angle}deg) translateY(${-lift}px)`;
+    shadeEl.style.opacity = Math.sin(Math.min(1,t)*Math.PI)*0.5;
+    if(t<1){ requestAnimationFrame(step); }
+    else {
+      leaf.style.display='none';
+      shadeEl.style.opacity=0;
+      flipping=false;
+      onDone();
+    }
+  }
+  requestAnimationFrame(step);
+}
+
+function goNext(){
+  if(flipping) return;
+  if(mode==='cover'){
+    if(TOTAL<2) return;
+    animateLeaf({left:'0%',width:'100%',origin:'left center',fromDeg:0,toDeg:-180,
+      front:1,back:2,shadeDir:'right'},
+      ()=>{ mode='spread'; leftNum=2; rightNum=3; updateUI(); });
+    return;
+  }
+  if(rightNum>=TOTAL) return;
+  const N=leftNum;
+  const newRight=N+3;
+  if(newRight<=TOTAL){
+    slotRight.style.visibility='visible';
+    paint(slotRight,newRight);
+  } else {
+    slotRight.style.visibility='hidden';
+  }
+  animateLeaf({left:'50%',width:'50%',origin:'left center',fromDeg:0,toDeg:-180,
+    front:N+1,back:N+2,shadeDir:'right'},
+    ()=>{ leftNum=N+2; rightNum=N+3; updateUI(); });
+}
+
+function goPrev(){
+  if(flipping) return;
+  if(mode==='cover') return;
+  if(leftNum<=2){
+    viewport.style.transition='none';
+    viewport.style.setProperty('--ar', AR_SINGLE);
+    slotLeft.style.display='none';
+    slotRight.style.display='none';
+    void viewport.offsetWidth;
+    viewport.style.transition='';
+    animateLeaf({left:'0%',width:'100%',origin:'left center',fromDeg:-180,toDeg:0,
+      front:1,back:2,shadeDir:'left'},
+      ()=>{ mode='cover'; updateUI(); });
+    return;
+  }
+  const N=leftNum;
+  paint(slotLeft,N-2);
+  animateLeaf({left:'0%',width:'50%',origin:'right center',fromDeg:0,toDeg:180,
+    front:N,back:N-1,shadeDir:'left'},
+    ()=>{ leftNum=N-2; rightNum=N-1; updateUI(); });
+}
+
+document.getElementById('btn-prev').addEventListener('click', goPrev);
+document.getElementById('btn-next').addEventListener('click', goNext);
+let dragMoved=false;
+document.getElementById('zone-prev').addEventListener('click', ()=>{ if(dragMoved){dragMoved=false;return;} goPrev(); });
+document.getElementById('zone-next').addEventListener('click', ()=>{ if(dragMoved){dragMoved=false;return;} goNext(); });
+window.addEventListener('keydown', e=>{
+  if(e.key==='ArrowRight') goNext();
+  if(e.key==='ArrowLeft') goPrev();
+  if(e.key==='+'||e.key==='=') setScale(scale+0.25);
+  if(e.key==='-') setScale(scale-0.25);
+  if(e.key==='0') setScale(1);
+  if(e.key==='Escape') setScale(1);
+});
+
+// ── 확대/축소 & 드래그 이동 ──
+const zoomPct = document.getElementById('zoom-pct');
+const btnZoomIn = document.getElementById('btn-zoom-in');
+const btnZoomOut = document.getElementById('btn-zoom-out');
+const MIN_SCALE=1, MAX_SCALE=3.5;
+let scale=1, panX=0, panY=0;
+
+function applyTransform(){
+  stageEl.style.transform = `translate(${panX}px,${panY}px) scale(${scale})`;
+  zoomPct.textContent = Math.round(scale*100)+'%';
+}
+function clampPan(){
+  const w = stageEl.offsetWidth, h = stageEl.offsetHeight;
+  const boundX = Math.max(0, (w*scale - w)/2);
+  const boundY = Math.max(0, (h*scale - h)/2);
+  panX = Math.max(-boundX, Math.min(boundX, panX));
+  panY = Math.max(-boundY, Math.min(boundY, panY));
+}
+function layoutZoomedStage(){
+  const isZoomed = viewport.classList.contains('zoomed');
+  if(!isZoomed){ stageEl.style.width=''; stageEl.style.height=''; return; }
+  const ar = (mode==='cover') ? AR_SINGLE : AR_SPREAD;
+  const pad = 104;
+  const availW = Math.max(200, window.innerWidth - pad);
+  const availH = Math.max(200, window.innerHeight - pad);
+  let w = availH*ar, h = availH;
+  if(w>availW){ w=availW; h=availW/ar; }
+  stageEl.style.width = w+'px';
+  stageEl.style.height = h+'px';
+  fitAll();
+}
+function updateZoomedState(){
+  const isZoomed = scale > 1.001;
+  viewport.classList.toggle('zoomed', isZoomed);
+  document.body.classList.toggle('is-zoomed', isZoomed);
+  layoutZoomedStage();
+  fitAll();
+}
+window.addEventListener('resize', layoutZoomedStage);
+function setScale(next){
+  scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, next));
+  if(scale===1){ panX=0; panY=0; }
+  clampPan();
+  applyTransform();
+  updateZoomedState();
+}
+
+btnZoomIn.addEventListener('click', ()=>setScale(scale+0.25));
+document.getElementById('zoom-exit').addEventListener('click', ()=>setScale(1));
+viewport.addEventListener('click', e=>{ if(e.target===viewport && scale>1) setScale(1); });
+btnZoomOut.addEventListener('click', ()=>setScale(scale-0.25));
+zoomPct.addEventListener('click', ()=>setScale(1));
+
+viewport.addEventListener('wheel', e=>{
+  e.preventDefault();
+  setScale(scale + (e.deltaY<0 ? 0.15 : -0.15));
+}, {passive:false});
+
+let dragging=false, dragStartX=0, dragStartY=0, panStartX=0, panStartY=0;
+function dragStart(x,y){
+  if(scale<=1) return;
+  dragging=true; dragMoved=false;
+  dragStartX=x; dragStartY=y; panStartX=panX; panStartY=panY;
+  stageEl.classList.add('dragging');
+}
+function dragMoveTo(x,y){
+  if(!dragging) return;
+  const dx=x-dragStartX, dy=y-dragStartY;
+  if(Math.abs(dx)+Math.abs(dy)>4) dragMoved=true;
+  panX=panStartX+dx; panY=panStartY+dy;
+  clampPan(); applyTransform();
+}
+function dragEnd(){ dragging=false; stageEl.classList.remove('dragging'); }
+
+viewport.addEventListener('mousedown', e=>dragStart(e.clientX,e.clientY));
+window.addEventListener('mousemove', e=>dragMoveTo(e.clientX,e.clientY));
+window.addEventListener('mouseup', dragEnd);
+
+function touchDist(t){ const dx=t[0].clientX-t[1].clientX, dy=t[0].clientY-t[1].clientY; return Math.sqrt(dx*dx+dy*dy); }
+let pinchStartDist=0, pinchStartScale=1;
+viewport.addEventListener('touchstart', e=>{
+  if(e.touches.length===2){
+    pinchStartDist=touchDist(e.touches);
+    pinchStartScale=scale;
+    dragging=false;
+  } else if(e.touches.length===1){
+    dragStart(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, {passive:false});
+viewport.addEventListener('touchmove', e=>{
+  if(e.touches.length===2){
+    e.preventDefault();
+    setScale(pinchStartScale*(touchDist(e.touches)/pinchStartDist));
+  } else if(e.touches.length===1 && dragging){
+    e.preventDefault();
+    dragMoveTo(e.touches[0].clientX, e.touches[0].clientY);
+  }
+}, {passive:false});
+viewport.addEventListener('touchend', dragEnd);
+
+layoutZoomedStage();
+
+  // ── 기본 틀 추가분: 글/그림 쪽 맞추기 · 바로 가기 · 밀어서 넘기기 ──
+  window.addEventListener('resize', fitAll);
+  viewport.addEventListener('transitionend', fitAll);
+  function goTo(n){
+    if (flipping) return;
+    n = Math.max(1, Math.min(TOTAL, n | 0));
+    if (n === 1) { mode = 'cover'; }
+    else { mode = 'spread'; leftNum = (n % 2 === 0) ? n : n - 1; rightNum = leftNum + 1; }
+    updateUI();
+  }
+  let swipeX = null, swipeY = 0;
+  viewport.addEventListener('touchstart', e => { if (scale <= 1 && e.touches.length === 1) { swipeX = e.touches[0].clientX; swipeY = e.touches[0].clientY; } else swipeX = null; }, { passive: true });
+  viewport.addEventListener('touchend', e => {
+    if (swipeX === null || scale > 1) return;
+    const t = e.changedTouches[0], dx = t.clientX - swipeX, dy = t.clientY - swipeY;
+    swipeX = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { dragMoved = true; setTimeout(() => { dragMoved = false; }, 400); dx < 0 ? goNext() : goPrev(); }
+  });
+  window.BOOKAPI = { goNext, goPrev, goTo, get total(){ return TOTAL; } };
+  try { extras(); } catch (e) { console.error(e); }
+  updateUI();
+}
+
+function paint(el, n){
+  const p = PAGES[n - 1];
+  if (!p) { el.style.backgroundImage = 'none'; el.innerHTML = ''; return; }
+  if (p.src) { el.innerHTML = ''; el.style.backgroundImage = `url(${p.src})`; return; }
+  el.style.backgroundImage = 'none';
+  el.innerHTML = `<div class="pg-html" style="width:${BOOK.pageW}px;height:${BOOK.pageH}px">${p.html}</div>`;
+  fitOne(el.firstElementChild);
+}
+function fitOne(inner){
+  const st = document.getElementById('stage');
+  const k = (st.offsetHeight || 560) / BOOK.pageH;
+  inner.style.transform = `scale(${k})`;
+}
+function fitAll(){ document.querySelectorAll('#stage .pg-html').forEach(fitOne); }
+
+boot();
+</script>
+</body>
+</html>
